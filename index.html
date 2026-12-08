@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riding the Rods: Surviving the Dirty Thirties</title>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#efe4cc;--paper2:#e2d2b0;--ink:#2a2018;--faded:#6b5a45;--rust:#8c3a1c;--dust:#b89b6c;--good:#3f5a2a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);font-family:Georgia,'Times New Roman',serif;font-size:18px;line-height:1.55;
+ background:#2a2018 radial-gradient(ellipse at top,#7a6340 0%,#3a2c1e 55%,#1e1710 100%) fixed}
+.wrap{max-width:880px;margin:0 auto;padding:14px}
+.type{font-family:'Special Elite','Courier New',Courier,monospace}
+.card{background:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.3),rgba(120,90,40,.06));border-radius:3px;
+ box-shadow:0 8px 28px rgba(0,0,0,.55);padding:20px 26px;margin-bottom:12px}
+.hud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 16px;padding:12px 18px;font-size:14px}
+.hud b{display:block;font-size:11px;letter-spacing:.12em;color:var(--faded);font-weight:normal}
+.hud .wide{grid-column:span 2}
+.bar{display:flex;gap:2px;margin-top:3px}.bar i{flex:1;height:10px;background:#d5c4a0;border:1px solid #b9a37a}
+.bar.hunger i.on{background:var(--rust)}.bar.health i.on{background:var(--good)}
+.bonds{display:flex;gap:8px;flex-wrap:wrap}
+.bond{border:1px dashed var(--faded);padding:1px 8px;font-size:13px;color:var(--faded)}
+.bond.on{border:1px solid var(--good);background:var(--good);color:#f4ecd8}
+.mapcard{padding:6px 10px}
+svg{display:block;width:100%;height:auto}
+.phase{font-size:13px;letter-spacing:.15em;color:var(--rust);text-transform:uppercase}
+h1{font-size:40px;line-height:1.1;margin:.1em 0 .2em}
+h2{font-size:26px;margin:.15em 0 .3em}
+.sub{color:var(--faded);font-style:italic;margin-bottom:8px}
+.text p{margin:.5em 0 .8em}
+.choices{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+button.choice{font:inherit;font-size:17px;text-align:left;background:#f7efdc;border:1px solid #a88f66;border-left:5px solid var(--rust);
+ padding:10px 14px;cursor:pointer;color:var(--ink);border-radius:2px;display:flex;gap:10px;align-items:baseline}
+button.choice:hover:not(:disabled){background:#fff8e6;transform:translateX(3px)}
+button.choice:disabled{opacity:.45;cursor:not-allowed}
+button.choice .num{font-family:'Special Elite',monospace;color:var(--rust);min-width:16px}
+button.choice small{display:block;color:var(--faded);font-size:13px;margin-left:auto;padding-left:10px}
+.deltas{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-family:'Special Elite',monospace;font-size:13px;border:1px solid var(--faded);padding:2px 8px;background:var(--paper2)}
+.chip.big{background:var(--good);color:#f4ecd8;border-color:var(--good)}
+.chip.bad{background:var(--rust);color:#f4ecd8;border-color:var(--rust)}
+.fact{margin-top:14px;padding:12px 16px;background:#e6d8b8;border-left:4px solid var(--ink);font-size:16px}
+.fact .type{font-size:12px;letter-spacing:.15em;color:var(--faded);margin-bottom:4px}
+.scene.death{background:#1d1712;color:#eadfca;background-image:none}
+.scene.death h1{color:#d9533a;font-size:52px;letter-spacing:.06em}
+.scene.death .fact{background:#2e251c;border-left-color:#d9533a;color:#eadfca}
+.scene.death .fact .type{color:#b8a888}
+.scene.death .sub{color:#b8a888}
+.scene.death button.choice{background:#3a2e22;color:#eadfca;border-color:#6b5a45;border-left-color:#d9533a}
+.bgcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.small{font-size:14px;color:var(--faded)}
+.codex-item{border-bottom:1px dotted var(--faded);padding:8px 0}
+.codex-item b{font-family:'Special Elite',monospace}
+.locked{color:#a8977a;font-style:italic}
+@media(max-width:640px){.hud{grid-template-columns:repeat(2,1fr)}.bgcards{grid-template-columns:1fr}h1{font-size:30px}body{font-size:17px}.card{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+/* ====================================================================
+   RIDING THE RODS — a Great Depression survival game (Social Studies 10)
+   Content drawn from "The Thirties: A Decade of Despair" (Chapter 4).
+   ==================================================================== */
+
+const rnd = Math.random;
+const ri = (a,b) => a + Math.floor(rnd()*(b-a+1));
+const chance = p => rnd() < p;
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const pick = a => a[Math.floor(rnd()*a.length)];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const START_MONTH = 16;   // May 1931  (months counted from Jan 1930)
+const END_MONTH = 116;    // September 1939
+const dateStr = m => MONTHS[m%12] + ' ' + (1930 + Math.floor(m/12));
+const yearOf = s => 1930 + Math.floor(s.month/12);
+const isWinter = s => [10,11,0,1,2].includes(s.month%12);
+const money = c => '$' + (c/100).toFixed(2);
+const D = (k,title,text,fact) => ({k,title,text,fact});
+
+/* ---------------- PLACES ---------------- */
+const LOCS = {
+  vancouver:{name:'Vancouver, BC', short:'Vancouver', x:55,
+    intro:`Vancouver's mild weather draws jobless men from across Canada. Soup kitchen lines stretch down the block, and the city is running out of patience — and money.`},
+  kamloops:{name:'Kamloops, BC (the hobo "jungle")', short:'Kamloops', x:175,
+    intro:`Across the Thompson River from town, hundreds of men camp in the "jungle" — a shanty town of cardboard, tin, and campfires where riders of the rods rest between trains.`},
+  camp:{name:'Federal Relief Camp, BC Interior', short:'Relief Camp', x:175,
+    intro:`Deep in the bush, far from any town: tar-paper bunkhouses, hard-board beds with no mattresses, and men working eight hours a day for twenty cents.`},
+  calgary:{name:'Calgary, AB', short:'Calgary', x:330,
+    intro:`Calgary sits where the ranch country meets the mountains. Alberta's farms have been devastated, and people are angry at the banks back East.`},
+  farm:{name:"Palliser's Triangle (near Swift Current, SK)", short:'Swift Current', x:465,
+    intro:`The dry heart of the Prairies. Fences are buried in drifted topsoil, farmhouses stand empty, and the wind never, ever stops.`},
+  regina:{name:'Regina, SK', short:'Regina', x:590,
+    intro:`Saskatchewan's capital. The province has been hit harder than any other — average incomes have fallen by nearly three-quarters.`},
+  winnipeg:{name:'Winnipeg, MB', short:'Winnipeg', x:715,
+    intro:`The great railway hub of the West. Freight yards, grain exchanges — and long lines at the relief office and soup kitchens on Main Street.`}
+};
+const LINE = ['vancouver','kamloops','calgary','farm','regina','winnipeg'];
+
+/* ---------------- CHARACTERS ---------------- */
+const FAMILY = {
+  farm:{who:'your sister Margaret', loc:'vancouver'},
+  immigrant:{who:'your cousin Petro and his family', loc:'winnipeg'},
+  mill:{who:'your brother Tom', loc:'farm'}
+};
+const BGS = {
+  farm:{name:"The Farmer's Son", start:'farm', money:115,
+    blurb:`Grew up on a wheat farm in Palliser's Triangle, Saskatchewan. Knows horses and hard work. Owes the bank.`,
+    intro:`<p>It's May 1931. Two years ago, wheat sold for over a dollar a bushel. Now it fetches less than forty cents — less than it costs to grow. Your parents are gone, the mortgage is three years behind, and the drought has turned your fields to blowing dust.</p><p>You're a single man with $1.15 in your pocket. Your sister Margaret moved to Vancouver years ago; you haven't written in a long time.</p><p><b>Each day you must find FOOD, then look for WORK or COMMUNITY, then find SHELTER for the night.</b> Survive until the end of the decade — and find people to belong to: <b>work, a friend, and family.</b></p>`},
+  immigrant:{name:'The Newcomer', start:'winnipeg', money:60,
+    blurb:`Came from Ukraine in 1928 to work on prairie farms. Speaks careful English. Can be deported if he takes relief.`,
+    intro:`<p>It's May 1931. You came to Canada from Ukraine in 1928, when the West was begging for farm labourers. Now you've been laid off from a railway section gang in Winnipeg with 60 cents to your name.</p><p>This year the government stopped immigration completely. Immigrants who apply for relief can be <b>deported</b>. Your cousin Petro lives somewhere in Winnipeg's North End.</p><p><b>Each day you must find FOOD, then look for WORK or COMMUNITY, then find SHELTER for the night.</b> Survive until the end of the decade — and find people to belong to: <b>work, a friend, and family.</b></p>`},
+  mill:{name:'The Mill Hand', start:'vancouver', money:340,
+    blurb:`Worked at a BC paper mill until newsprint orders collapsed. Has a little cash saved. City-born.`,
+    intro:`<p>It's May 1931. Canada supplied most of the world's newsprint — until the world stopped buying. Your paper mill shut its doors, and you've come to Vancouver with $3.40 saved.</p><p>Your brother Tom farms near Swift Current, Saskatchewan. Last you heard, the dust was bad out there.</p><p><b>Each day you must find FOOD, then look for WORK or COMMUNITY, then find SHELTER for the night.</b> Survive until the end of the decade — and find people to belong to: <b>work, a friend, and family.</b></p>`}
+};
+
+/* ---------------- DEATHS / ENDINGS (shared) ---------------- */
+const DEATHS = {
+  starve: D('DEAD','Starvation',`You haven't had a real meal in days. Your legs stop working on the walk into town, and you sit down by the road to rest. You don't get up.`,
+    `By the winter of 1933, more than one-quarter of Canada's workforce was unemployed. Relief vouchers were never enough to cover expenses — and single men who drifted from town to town were often refused relief entirely.`),
+  exhaust: D('ILL','Your Body Gives Out',`Hunger, cold, and sickness have worn you down to nothing. A fever takes hold and won't let go. In a crowded charity ward, a nurse asks for your next of kin.`,
+    `Malnourished people in the 1930s fell easily to pneumonia and tuberculosis. Few could afford a doctor — Canada had no public health insurance until decades later.`),
+  vagrancy: D('JAILED','Vagrancy',`"Thirty days for vagrancy," says the magistrate, without looking up. You haven't stolen anything. You haven't hurt anyone. Your crime is being poor and having nowhere to go.`,
+    `One man remembered that in the 1930s it became "a criminal act just to be poor." To the town cop or the railway police, a jobless man on the road was automatically a criminal. (Barry Broadfoot, Ten Lost Years)`),
+  freeze: D('DEAD','Frozen to Death',`Sometime before dawn, the shivering stops. You feel almost warm. That's the last thing you feel.`,
+    `Prairie winters drop below –30°C. James Gray remembered half a million farm people huddled around their stoves all winter, thinking only of keeping warm. A homeless man without shelter had no stove at all.`),
+  bull: D('INJURED','The Railway Bull',`A railway "bull" — a company policeman — drags you out by your collar and goes to work with his club. Two broken ribs and a cracked skull. You'll be lucky to walk again by spring.`,
+    `Railway police patrolled freight yards to keep "rod riders" off the trains. Despite them, thousands of penniless men crossed Canada by hopping freight cars during the Depression.`),
+  trespass: D('JAILED','Trespassing on Railway Property',`The yard lights hit you before you reach the boxcar. The CPR presses charges. The judge gives you sixty days.`,
+    `Hopping freights was illegal, but for jobless men with no money it was the only way to travel the country looking for work that "was never there."`),
+  lockedIn: D('DEAD','Sealed in a Boxcar',`The door slides shut and latches from the outside. The train is shunted onto a siding in the middle of nowhere. No one hears you pounding.`,
+    `Riding the rods was deadly. Men were crushed between cars, fell under wheels, froze, or were trapped. Many deaths were never recorded.`),
+  roofFall: D('DEAD','Thrown from the Roof',`The train lurches around a curve at full speed. Your fingers slip off the catwalk, and the gravel comes up fast.`,
+    `With no room inside, some men rode on the roofs of freight cars or clung to the rods underneath them.`),
+  tunnel: D('DEAD','Smoke in the Tunnel',`Climbing through the Rockies, the train enters a long tunnel. Thick coal smoke from the engine fills it completely. You can't breathe. You can't see. You roll off the roof in the dark.`,
+    `Men riding on roofs through the mountain tunnels of BC and Alberta risked suffocation from engine smoke, or being knocked off by low tunnel entrances.`),
+  roofFreeze: D('DEAD','Frozen on the Roof',`At sixty kilometres an hour in a prairie winter, the wind on a boxcar roof is a knife. By morning your hands won't open. At the next town, they have to pry you off.`,
+    `Thousands of young men rode the freights across Canada in all seasons, desperately searching for work.`),
+  rods: D('DEAD','Lost Your Grip on the Rods',`Underneath the car, inches above the blurring rail ties, you cling to the steel rods for hours. Your arms burn. You doze for just a second.`,
+    `"Riding the rods" meant clinging to the support rods beneath a freight car — the most dangerous way to hop a train. The phrase came to mean all train-hopping during the Depression.`),
+  road: D('ILL','Sunstroke and Fever',`Days of walking the highway in the heat, drinking from ditches. A fever hits you outside a town whose name you never learn.`,
+    `Not every jobless man rode the rails; some walked or hitchhiked thousands of kilometres. Dust, heat, and bad water made the roads dangerous too.`),
+  workAccident: D('INJURED','Industrial Accident',`Tired, underfed, and working too fast, you make one mistake. Your hand is crushed. No workers' safety net catches you — the boss hires one of the fifty men waiting at the gate.`,
+    `Desperate workers took dangerous jobs for low pay. With so many unemployed, any worker could be replaced instantly.`),
+  campAccident: D('INJURED','Camp Accident',`A stump-blasting charge goes off early. You wake up in a bush hospital missing two fingers, and the government sends you on your way.`,
+    `Over 170 000 men spent time in federal relief camps, building roads and clearing land deep in the woods for twenty cents a day.`),
+  deported: D('DEPORTED','Deported',`Your relief application lands on the wrong desk. Two weeks later, officials put you on a train to Halifax and a ship back to Europe. Everything you built in Canada is gone.`,
+    `Immigrants were viewed with hostility when they competed for scarce jobs. Almost 10 000 immigrants were deported in the first half of the Depression, many simply for applying for relief. In 1931, Canada stopped immigration completely.`)
+};
+
+/* ====================================================================
+   EVENTS
+   ph: 'm' = morning (food)  'd' = afternoon (work/community)
+   loc: list of places, or 'any' (everywhere except the relief camp)
+   yr: [first year, last year]   req: condition   pri/force: priority
+   choice: t label, p chance of success, fx effects, r result, fail branch,
+           death (instant), go (special action), req / need (availability)
+   fx: h hunger, hp health, $ cents, bond, lose, flag, codex, leave
+   ==================================================================== */
+const EVENTS = [
+
+/* ---------- PALLISER'S TRIANGLE (farm) ---------- */
+{id:'f_flour',loc:['farm'],ph:'m',title:'An Empty Flour Bin',
+ text:`The flour bin is nearly empty, and there are weevils in what's left. The garden is buried under a drift of somebody else's topsoil.`,
+ ch:[
+  {t:'Sift out the weevils and bake bannock',fx:{h:-3},r:`It's gritty — everything is gritty — but it fills you.`},
+  {t:'Snare gophers along the road allowance',p:.65,fx:{h:-3,$:3},r:`Gopher stew. The municipality even pays a bounty of a cent a tail.`,fail:{r:`The gophers are smarter than you today. You come home empty-handed.`}},
+  {t:'Eat the seed wheat saved for spring planting',req:s=>s.bg==='farm',fx:{h:-5,flag:'ateSeed'},r:`Full for the first time in a week. But now there will be no crop next year, rain or no rain.`}
+ ]},
+{id:'f_hoppers',loc:['farm'],ph:'m',yr:[1931,1938],title:'The Grasshoppers',
+ text:`The grasshoppers come in a cloud that darkens the sun. They eat the garden, the curtains, even the sweat-soaked handles of the pitchfork. The municipality hands out sacks of poison bait — bran mixed with arsenic and molasses.`,
+ ch:[
+  {t:'Spread the bait around what is left of the garden',fx:{h:-2},r:`You save a few rows of potatoes. Boiled, they make a supper.`},
+  {t:'Boil young Russian thistle (tumbleweed) like spinach',fx:{h:-2,codex:['Russian Thistle',`Prairie families really did eat young Russian thistle — tumbleweed — during the Dirty Thirties when nothing else would grow.`]},r:`It tastes like boiled grass. It's food.`},
+  {t:'The bait smells sweet. Bran is grain, right? Eat some.',death:D('DEAD','Arsenic Poisoning',`The molasses hides the taste. By nightfall you're doubled over in pain. By morning you're gone.`,`A plague of grasshoppers descended on the Prairies in the 1930s — they stalled trains and clogged car radiators. Farmers fought them with poisoned bait.`)}
+ ]},
+{id:'f_cod',loc:['farm'],ph:'m',yr:[1931,1937],title:'The Relief Train',
+ text:`A relief train from Ontario and the Maritimes has pulled into Swift Current with donated apples, cheese, old clothes — and stiff slabs of dried salt cod. Nobody here has ever cooked one.`,
+ ch:[
+  {t:'Soak the cod for a day, changing the water',p:.6,fx:{h:-4},r:`It works. Flaky, salty, wonderful.`,fail:{fx:{h:-1,hp:-1},r:`You don't soak it long enough. It's so salty it burns your mouth, and you're sick with thirst all day.`}},
+  {t:'Take only the apples and cheese',fx:{h:-2},r:`A taste of somewhere else, where things still grow.`},
+  {t:"Refuse charity. You're no beggar.",fx:{h:1},r:`Pride is cold comfort on an empty stomach. Many Canadians felt deep shame about accepting help.`}
+ ]},
+{id:'f_jackrabbit',loc:['farm'],ph:'m',title:'Rabbit Drive',
+ text:`Neighbours are organizing a jackrabbit drive — a line of people walking across the fields, herding rabbits into a fenced pen. Meat for everyone who comes.`,
+ ch:[
+  {t:'Join the line',p:.75,fx:{h:-4},r:`Dozens of rabbits. Everyone goes home with supper.`,fail:{fx:{h:-1},r:`The rabbits are as starved as the people — skin and bone. You get a scrap.`}},
+  {t:'Stay home and save your strength',fx:{hp:1},r:`You rest. Your stomach doesn't.`}
+ ]},
+{id:'f_bank',loc:['farm'],ph:'d',req:s=>s.bg==='farm'&&!s.flags.foreclosed,pri:true,title:'The Man from the Bank',
+ text:`A man from the bank steps out of a shiny Ford — the only car with gasoline you've seen in months. Your mortgage is three years behind. Wheat sells for under forty cents a bushel.`,
+ ch:[
+  {t:'Sign the farm over to the bank',fx:{flag:'foreclosed'},r:`You sign. Strangers will own this dust now. Tonight is the last night you can sleep in your own house.`},
+  {t:'Beg for more time',p:.35,r:`He sighs and gives you until harvest. Everyone knows there won't be a harvest.`,fail:{fx:{flag:'foreclosed'},r:`"I'm sorry. Head office says no." The farm is gone.`}},
+  {t:'Run him off with the shotgun',death:D('JAILED','Assault with a Weapon',`He drives straight to the RCMP detachment. Two Mounties arrive before supper. The judge gives you two years in Prince Albert Penitentiary.`,`Wheat prices collapsed from $1.05 a bushel in 1929 to $0.35 in 1932. Saskatchewan's average income fell 72% — the worst drop in Canada. Thousands of families lost their farms.`)}
+ ]},
+{id:'f_blizzard',loc:['farm'],ph:'d',title:'Black Blizzard',
+ text:`At noon, the western sky goes black. A wall of dust rolls toward you — a "black blizzard." In minutes you can't see your own hand.`,
+ ch:[
+  {t:'Get inside, wet a cloth, and cover your face',fx:{hp:-1},r:`You wait it out. When it passes, dust lies in drifts on the windowsills, like snow.`},
+  {t:'Run for the barn to save the horse',p:.55,fx:{hp:-1},r:`You find the barn by following the fence wire, hand over hand. The horse lives.`,fail:{death:D('DEAD','Lost in the Dust',`Fifty steps from the house you're turned around. No barn, no house, nothing but roaring brown. They find you two days later beside the fence.`,`The drought lasted almost eight years. By 1931 there were nearly constant dust storms; in a bad one, people couldn't see the other side of the street.`)}},
+  {t:"Keep working — the fence won't fix itself",death:D('ILL','Dust Pneumonia',`Your lungs fill with fine grit. Within a week you're coughing up mud. "Dust pneumonia," says the doctor, and then asks how you'll pay him.`,`Millions of hectares of fertile topsoil blew away in the 1930s. Poor farming practices before the drought made the erosion worse.`)}
+ ]},
+{id:'f_supper',loc:['farm'],ph:'d',title:'The Fall Supper',
+ text:`The church in town is holding a fall supper. Everyone brings what they can — which this year isn't much.`,
+ ch:[
+  {t:'Go, and bring your last jar of pickles',p:.6,fx:{h:-3,bond:'friend',friend:'Lars'},r:`An old Swede named Lars Lindqvist sits beside you. You talk until midnight about horses and rain. For the first time in months, you feel like part of something.`,fail:{fx:{h:-3},r:`You eat well, but everyone is too worn down to talk. You walk home alone.`}},
+  {t:"Stay away. You've got nothing to bring.",r:`You can hear the hymns from the road.`}
+ ]},
+{id:'f_olsens',loc:['farm'],ph:'d',title:'The Neighbours Leave',
+ text:`The Olsens are loading everything they own into a "Bennett buggy" — a car with no gasoline, pulled by two skinny horses. They're giving up and heading north to the Peace River country.`,
+ ch:[
+  {t:'Help them load',fx:{h:-2},r:`Mrs. Olsen presses a jar of preserves into your hands. "Don't stay too long," she says.`,},
+  {t:'Ask to come with them',p:.15,fx:{h:-1},r:`They have no room, but Mr. Olsen gives you directions to an empty house and a sack of potatoes.`,fail:{r:`There's no room. There's barely room for the children.`}},
+  {t:'Wait until they leave, then search their house',p:.5,fx:{h:-2,$:10},r:`A few cans and a dime in a drawer. You don't feel good about it.`,fail:{death:D('JAILED','Break and Enter',`The bank had already taken the house. The bank's agent catches you inside. Three months in jail.`,`Hard times pushed many honest people to the edge of the law. Abandoned farms were called "Bennett barnyards."`)}}
+ ]},
+{id:'f_pfra',loc:['farm'],ph:'d',yr:[1935,1939],title:'Digging Dugouts',
+ text:`Men from the new Prairie Farm Rehabilitation Administration (PFRA) are hiring locals to dig dugouts — reservoirs to catch spring runoff.`,
+ ch:[
+  {t:'Sign on for the digging',p:.5,fx:{$:150,h:-2},r:`Two weeks of shovel work, cash pay. Your back aches. Your pockets don't.`,fail:{r:`Sixty men showed up for twelve jobs.`}},
+  {t:'Ask for steady work for the season',p:s=>s.bg==='farm'?.35:.2,fx:{bond:'work'},r:`The foreman likes how you handle a team of horses. "Stay on through the season."`,fail:{r:`"No steady work. Sorry."`}}
+ ]},
+{id:'f_hired',loc:['farm'],ph:'d',yr:[1937,1939],title:'A Hired Man Wanted',
+ text:`A little rain has finally returned to parts of the Prairies. A farmer needs a hired man: room, board, and a few dollars a month, if you can work dawn to dark.`,
+ ch:[
+  {t:'Take the job',p:s=>s.bg==='farm'?.55:.35,fx:{bond:'work',h:-3},r:`He shakes your hand. A bed in the bunkhouse, three meals a day, and a reason to get up in the morning.`,fail:{r:`He hires a fellow with his own horses instead.`}},
+  {t:'Ask for wages in cash, up front',p:.1,fx:{$:300},r:`He's desperate enough to agree.`,fail:{r:`He laughs and walks away.`}}
+ ]},
+
+/* ---------- REGINA ---------- */
+{id:'r_relief',loc:['regina'],ph:'m',title:'The Relief Office',
+ text:`The relief office line wraps around the block. To get food vouchers, you must swear you own nothing of value — and declare your failure out loud, in front of everyone.`,
+ ch:[
+  {t:'Wait in line and declare yourself destitute',req:s=>s.bg!=='immigrant',p:.45,fx:{h:-4},r:`Hours later you're handed a grocery voucher. It isn't enough, and the clerk won't look you in the eye.`,fail:{fx:{h:1},r:`"You're single and you're not from here. Relief is for local families." Hours wasted.`}},
+  {t:'Wait in line and declare yourself destitute',req:s=>s.bg==='immigrant',p:.45,fx:{h:-4},r:`A voucher. You pray your file never reaches Ottawa.`,fail:{death:DEATHS.deported}},
+  {t:'Go to the church soup kitchen instead',p:.8,fx:{h:-2},r:`Thin soup, thick sermon.`,fail:{r:`The pot is empty by the time you reach the front.`}},
+  {t:'Forge an eviction notice so you qualify',p:.4,fx:{h:-5},r:`It works. You feel sick about it, but you're fed.`,fail:{death:D('JAILED','Relief Fraud',`The clerk knows the landlord's signature. Six months for fraud.`,`To get "pogey," applicants had to prove they were being evicted and owned nothing of value. Getting relief was always humiliating.`)}}
+ ]},
+{id:'r_bakery',loc:['regina','winnipeg','calgary'],ph:'m',title:'The Bread Wagon',
+ text:`Behind a bakery, a delivery wagon sits unattended, stacked with fresh loaves.`,
+ ch:[
+  {t:'Grab two loaves and run',p:.45,fx:{h:-4},r:`You eat both in an alley, barely breathing.`,fail:{death:D('JAILED','Theft',`A city cop collars you before you reach the corner. Thirty days' hard labour for two loaves of bread.`,`The textbook quotes a man who said he "never so much as stole a loaf of bread" — yet was treated like a criminal just for being poor.`)}},
+  {t:'Knock and offer to sweep up for day-old bread',p:.55,fx:{h:-3},r:`The baker's wife hands you yesterday's loaf and a broom.`,fail:{r:`"Do you know how many of you come by here every day?" The door shuts.`}},
+  {t:'Walk on',fx:{h:1},r:`You walk on, hungrier.`}
+ ]},
+{id:'r_ccf',loc:['regina','winnipeg','calgary'],ph:'d',yr:[1932,1939],title:'A New Party',
+ text:`In a crowded hall, speakers from the new Co-operative Commonwealth Federation (CCF) are explaining the Regina Manifesto: public ownership of key industries, pensions, help for the unemployed. Farmers and labourers nod along.`,
+ ch:[
+  {t:'Stay, and help stack chairs afterward',p:.6,fx:{bond:'friend',friend:'Walt',h:-1,codex:['The CCF',`The Co-operative Commonwealth Federation was founded in the West in 1932, led by J.S. Woodsworth. Its Regina Manifesto called for public ownership and social programs. It was the forerunner of the NDP.`]},r:`A dried-out farmer named Walt shares his sandwich. "We've got to stick together," he says, "or they'll pick us off one at a time."`,fail:{r:`Good speeches. But talk doesn't fill your stomach.`}},
+  {t:'Heckle them — socialism is dangerous',fx:{hp:-1},r:`You get shoved out the door. Plenty of Canadians agreed with you. Plenty didn't.`},
+  {t:'Leave quietly',r:`You slip out into the wind.`}
+ ]},
+{id:'r_communist',loc:['regina','winnipeg','vancouver'],ph:'d',yr:[1931,1936],title:'A Leaflet',
+ text:`A man presses a leaflet into your hand: "FREE SUPPER — Workers' Hall — ORGANIZE THE UNEMPLOYED!" You know the government banned the Communist Party in 1931.`,
+ ch:[
+  {t:'Go for the supper',p:.6,fx:{h:-3},r:`Hot stew and angry speeches. Nobody asks for your papers.`,fail:{death:D('JAILED','Arrested at a Banned Meeting',`Halfway through the stew, police raid the hall. Everyone is arrested. A judge decides you were "associating with an unlawful organization."`,`In 1931, Bennett's government banned the Communist Party and arrested its leaders, including Tim Buck. Bennett feared homeless men would come under communist influence.`)}},
+  {t:'Throw the leaflet away',r:`Not worth the risk.`}
+ ]},
+{id:'r_snow',loc:['regina','winnipeg'],ph:'d',req:s=>isWinter(s),title:'Relief Work',
+ text:`The city is putting men on "relief work" — shovelling snow and breaking ice in exchange for vouchers. Local men with families go first.`,
+ ch:[
+  {t:'Get in line with a borrowed shovel',p:.45,fx:{h:-3,hp:-1},r:`Ten hours of shovelling for a meal voucher.`,fail:{fx:{hp:-1},r:`You stand in the cold for four hours. They never call your name.`}},
+  {t:'Go to the library to get warm',fx:{hp:1},r:`You read old newspapers by the radiator until closing time.`}
+ ]},
+{id:'r_riot',loc:['regina'],ph:'d',force:true,req:s=>s.flags.trek&&!s.flags.riotDone,title:'Dominion Day, 1935',
+ text:`July 1, 1935. The RCMP have held the trekkers in the Regina exhibition stadium for two weeks. The leaders went to Ottawa — and Prime Minister Bennett called them radicals and threw them out of his office. Tonight, at a rally in Market Square, the police move in to arrest the leaders. Whistles. Batons. Tear gas.`,
+ ch:[
+  {t:'Stand with your fellow trekkers',p:.45,fx:{flag:'riotDone',bond:'friend',friend:'the trekkers',hp:-2},r:`You hold the line, then run when the clubs come. Bruised and bleeding, you hide with three other trekkers in a stranger's cellar. Men who survive a night like that are brothers for life.`,fail:{death:D('INJURED','The Regina Riot',`A police baton catches you across the skull. You wake in hospital under arrest.`,`The On-to-Ottawa Trek of 1935 ended in the Regina Riot. Trekkers fought police for two hours: one man was killed, many were injured, and 130 were arrested.`)}},
+  {t:'Throw rocks at the police',death:D('JAILED','Rioting',`You're tackled by three officers within a minute. You're among the 130 men arrested that night.`,`After Bennett refused to listen, police were ordered to clear the trekkers. The Regina Riot left one dead and 130 arrested.`)},
+  {t:'Slip away down a side street',fx:{flag:'riotDone'},r:`You hear the sounds of the riot behind you for hours. The Trek is over. Bennett has won — for now.`}
+ ]},
+
+/* ---------- WINNIPEG ---------- */
+{id:'w_soup',loc:['winnipeg','vancouver','calgary'],ph:'m',title:'The Soup Kitchen',
+ text:`The soup kitchen line stretches down the block: young men, old men, men in good suits gone shiny at the elbows. Nobody looks at anybody.`,
+ ch:[
+  {t:'Wait your turn',p:.8,fx:{h:-3},r:`A bowl of soup and a heel of bread. You eat slowly to make it last.`,fail:{fx:{h:1},r:`The pot runs dry ten men ahead of you.`}},
+  {t:'Cut in line',p:.4,fx:{h:-3},r:`Nobody has the energy to stop you.`,fail:{death:D('INJURED','Fight in the Soup Line',`Someone does have the energy. A fist, the curb, and a broken jaw. You can't eat solid food for months.`,`Unemployed men of all ages lined up at soup kitchens run by private charities. Desperation made tempers short.`)}},
+  {t:'Too proud. Walk past.',fx:{h:1},r:`Your stomach disagrees with your pride.`}
+ ]},
+{id:'w_hall',loc:['winnipeg'],ph:'m',title:'The North End',
+ text:`In Winnipeg's North End, the Ukrainian Labour Temple is serving borscht and bread to anyone who comes in from the cold.`,
+ ch:[
+  {t:'Go in',fx:{h:-4},r:s=>s.bg==='immigrant'?`Voices in your own language. An old woman calls you "synku" — little son — and gives you a second bowl.`:`You don't understand the songs, but the soup is hot and nobody asks questions.`},
+  {t:'Pass by',r:`You keep walking.`}
+ ]},
+{id:'w_cpr',loc:['winnipeg'],ph:'d',title:'The CPR Shops',
+ text:`Fifty men crowd the gate at the CPR repair shops. The foreman walks out and points at three of them.`,
+ ch:[
+  {t:'Push to the front and shout your experience',p:s=>s.bg==='immigrant'?.08:.18,fx:{bond:'work'},r:`He points at you. A real job, with real wages. You try not to cry in front of the other men.`,fail:{r:s=>s.bg==='immigrant'?`He looks at you and shakes his head. "English-speakers first."`:`He picks someone else.`}},
+  {t:'Offer to work for half pay',p:.25,fx:{$:150,h:-2},r:`A week of work at half pay. Better than nothing — barely.`,fail:{r:`"Get in line like everybody else."`}},
+  {t:'Leave — there are too many men',r:`You walk away. There are always too many men.`}
+ ]},
+{id:'w_sam',loc:['winnipeg'],ph:'d',title:'Sam',
+ text:`A young man named Sam sits on the curb with half a sandwich. He's been turned away from every job on Portage Avenue. Some shop windows say plainly that Jews need not apply.`,
+ ch:[
+  {t:'Sit down beside him',p:.7,fx:{bond:'friend',friend:'Sam',h:-1,codex:['Anti-Semitism in the 1930s',`Jewish Canadians faced open discrimination in the 1930s. Many professions were closed to them, employers posted signs forbidding them to apply, and clubs barred them from membership.`]},r:`He splits the sandwich with you. He's been a bookkeeper, a peddler, a ditch-digger. You trade stories until dark. A friend.`,fail:{r:`He's not in a talking mood. Who could blame him?`}},
+  {t:'Walk past',r:`You walk past. Later, you wish you hadn't.`}
+ ]},
+{id:'w_cold',loc:['winnipeg','regina','farm','calgary'],ph:'m',req:s=>isWinter(s),title:'Forty Below',
+ text:`It's forty below. The air hurts to breathe. The cardboard you stuffed in your boots is soaked through.`,
+ ch:[
+  {t:'Stuff newspapers — "Bennett blankets" — inside your coat',fx:{hp:-1,codex:['Bennett Blankets and Bennett Coffee',`Canadians blamed Prime Minister R.B. Bennett for the hard times. A newspaper used as a blanket was a "Bennett blanket," roasted wheat was "Bennett coffee," and a car pulled by horses was a "Bennett buggy."`]},r:`It helps a little. You keep moving.`},
+  {t:'Walk across town to the mission for breakfast',p:.65,fx:{h:-3},r:`Porridge. Warm porridge. You could weep.`,fail:{death:D('INJURED','Frostbite',`Halfway there your feet go numb, then stop hurting. The doctor at the mission takes three toes from each foot.`,`Prairie winters were brutal for anyone without a home, warm clothes, or heating fuel.`)}}
+ ]},
+
+/* ---------- CALGARY ---------- */
+{id:'c_socred',loc:['calgary'],ph:'d',yr:[1935,1939],title:'Social Credit',
+ text:`Every Sunday, "Bible Bill" Aberhart's voice crackles over the radio. Since his Social Credit party swept Alberta in 1935, people say every citizen will get a $25-a-month "basic dividend."`,
+ ch:[
+  {t:'Line up at the government office to claim your $25',fx:{h:1,codex:['Social Credit',`William Aberhart's Social Credit party won Alberta in 1935, promising every citizen a $25 monthly "basic dividend." The courts ruled a province could not issue its own money, and the dividend never came. Social Credit still governed Alberta until 1971.`]},r:`Nobody has received a cent. The federal government is challenging Alberta's right to issue its own money. You lose a whole day.`},
+  {t:'Ignore it and look for work',p:.3,fx:{$:80},r:`You find two days of work loading feed at the stockyards.`,fail:{r:`Nothing.`}}
+ ]},
+{id:'c_ranch',loc:['calgary'],ph:'d',title:'The Stockyards',
+ text:`A rancher at the stockyards needs a hand who can ride and doesn't drink.`,
+ ch:[
+  {t:'Swear you can ride',p:s=>s.bg==='farm'?.4:.2,fx:{bond:'work'},r:`You stay on the horse. He hires you for the season — bunkhouse, beans, and a few dollars a month.`,fail:{fx:{hp:-1},r:`The horse throws you into the fence. The rancher hires someone else.`}},
+  {t:'Offer to muck out the pens for a meal',p:.7,fx:{h:-3},r:`Filthy work. Good beans.`,fail:{r:`He's got boys for that.`}}
+ ]},
+{id:'c_prairieberries',loc:['calgary','farm'],ph:'m',req:s=>[6,7,8].includes(s.month%12),title:'Saskatoon Berries',
+ text:`Late summer. In the coulees there are saskatoon bushes — if the drought hasn't killed them.`,
+ ch:[
+  {t:'Pick berries all morning',p:.55,fx:{h:-3},r:`Purple fingers and a full stomach.`,fail:{fx:{h:-1},r:`The bushes are dried-out sticks.`}},
+  {t:"Raid a farmer's garden",p:.5,fx:{h:-4},r:`Carrots and peas.`,fail:{death:D('INJURED','Shot by a Farmer',`A shotgun blast of rock salt and bird shot. The wound turns septic.`,`Farm families were just as desperate as the men on the road. Everyone was guarding what little they had.`)}}
+ ]},
+
+/* ---------- RELIEF CAMP SIGN-UP (Vancouver, Kamloops, Calgary) ---------- */
+{id:'x_camp',loc:['vancouver','kamloops','calgary'],ph:'d',req:s=>s.month>=35&&s.month<77,title:'The Relief Camps',
+ text:`A government poster: SINGLE HOMELESS MEN — federal relief camps offer room, board, and work. Pay: twenty cents a day.`,
+ ch:[
+  {t:'Sign up for a relief camp',fx:{codex:['Relief Camps',`Federal relief camps (1932–1936) put single unemployed men to work building roads and clearing land deep in the woods — far from cities, where the government feared they might organize or riot.`]},r:`You sign your name. A truck will take you north tomorrow at dawn.`,go:()=>arrive('camp',0,{months:1,how:`A truck rattles north for hours into the bush. Then another hour on a logging road. You couldn't leave if you wanted to.`})},
+  {t:'No thanks — you are not that desperate yet',r:`Not yet.`}
+ ]},
+
+/* ---------- KAMLOOPS JUNGLE ---------- */
+{id:'k_mulligan',loc:['kamloops'],ph:'m',title:'Mulligan Stew',
+ text:`In the jungle, men are building a mulligan stew in a big lard pail over the fire. The rule: everybody puts something in.`,
+ ch:[
+  {t:'Put in five cents for onions',need:s=>s.money>=5,needText:'Need 5¢',fx:{h:-4,$:-5},r:`Your share earns you a seat at the fire and a full tin plate.`},
+  {t:'Hang back and hope for leftovers',p:.4,fx:{h:-2},r:`Someone takes pity and passes you the pot scrapings.`,fail:{fx:{h:1},r:`"No work, no eats." Jungle rules.`}},
+  {t:'Sneak a ladle when no one is looking',p:.5,fx:{h:-3},r:`Nobody notices.`,fail:{death:D('INJURED','Jungle Justice',`Somebody notices. In the jungle, men punish thieves themselves. They leave you by the tracks with broken ribs and a broken arm.`,`Hobo jungles had their own codes. Men shared what little they had — and dealt harshly with anyone who broke the trust.`)}}
+ ]},
+{id:'k_fish',loc:['kamloops'],ph:'m',title:'The Thompson River',
+ text:`The Thompson River runs fast and cold past the jungle.`,
+ ch:[
+  {t:'Fish with a bent-pin hook',p:.5,fx:{h:-3},r:`A trout! You fry it in somebody's borrowed pan.`,fail:{r:`Nothing bites.`}},
+  {t:'Wade in to grab fish by hand at the shallows',p:.6,fx:{h:-3},r:`Freezing, but you get two.`,fail:{death:D('DEAD','Drowned',`The current is stronger than it looks. It sweeps your feet out from under you.`,`Hungry men took desperate risks to find food.`)}}
+ ]},
+{id:'k_pan',loc:['kamloops'],ph:'d',title:'A Trade',
+ text:`An old-timer in the jungle makes collapsible frying pans from scrap tin. He'll trade you one for a pair of socks.`,
+ ch:[
+  {t:'Trade your spare socks',fx:{flag:'pan',codex:['Life in the Jungles',`Sydney Hutcheson rode boxcars across Canada three times in the summer of 1932, using the jungle at Kamloops as his headquarters. He traded a pair of socks for a collapsible frying pan made by a man in the jungle.`]},r:`A clever little pan that folds flat. Men on the road need very few things, and this is one of them.`},
+  {t:'Keep your socks — winter is coming',r:`You keep them.`}
+ ]},
+{id:'k_sid',loc:['kamloops','calgary','regina'],ph:'d',req:s=>!s.flags.sid,title:'An Old Hand',
+ text:`An older man named Sid has been riding the rods since 1930. He knows every railway bull from here to Winnipeg — and he looks hungry.`,
+ ch:[
+  {t:'Share what little food you have',fx:{h:2,bond:'friend',friend:'Sid',flag:'sid'},r:`"You're all right, kid." Sid teaches you which trains slow down on the grades and which bulls look the other way. (Your train rides are now safer.)`},
+  {t:'Keep your food to yourself',r:`Sid nods and moves on. Can't blame you.`}
+ ]},
+{id:'k_heat',loc:['kamloops','vancouver','winnipeg'],ph:'d',title:'Canned Heat',
+ text:`A man passes around "canned heat" — cooking fuel, strained through a sock. "Takes the edge off the hunger," he says.`,
+ ch:[
+  {t:'Take a swig',death:D('DEAD','Wood Alcohol Poisoning',`It burns going down. By morning you can't see. By the next night you're dead.`,`Some desperate men on the road drank strained cooking fuel. It contained wood alcohol (methanol), which causes blindness and death.`)},
+  {t:'Pass it on',r:`You pass. The man who drank it is shaking by sundown.`}
+ ]},
+{id:'k_orchard',loc:['kamloops'],ph:'d',req:s=>[7,8,9].includes(s.month%12),title:'Apple Season',
+ text:`Word in the jungle: orchards down the Okanagan Valley near Vernon and Kelowna need pickers. Apple prices have collapsed too, but the fruit still has to come off the trees.`,
+ ch:[
+  {t:'Head down the valley to pick',p:.5,fx:{$:300,h:-4},r:`Three weeks of picking. After paying for your board, you have $3 left and the best apples you've ever eaten.`,fail:{r:`Two hundred men showed up for twenty jobs.`}},
+  {t:'Ask a grower for a year-round job',p:.15,fx:{bond:'work'},r:`He needs someone to prune, irrigate, and guard the packing house. You're hired.`,fail:{r:`"Year-round? Son, I can barely pay my own family."`}}
+ ]},
+{id:'k_raid',loc:['kamloops','vancouver'],ph:'d',title:'The Raid',
+ text:`Before dawn, flashlights. RCMP officers and railway police are sweeping through the jungle, kicking over shelters.`,
+ ch:[
+  {t:'Run for the riverbank brush',p:.6,r:`You lie in the willows until they're gone.`,fail:{death:DEATHS.vagrancy}},
+  {t:'Stay calm and say you are leaving today',p:.8,fx:{leave:true},r:`"See that you do." You'll have to move on soon.`,fail:{death:DEATHS.vagrancy}},
+  {t:'Fight back',death:D('JAILED','Assaulting a Police Officer',`You land one punch. They land many more. Six months.`,`Middle-class Canadians and the government feared the growing numbers of homeless men drifting across the country.`)}
+ ]},
+
+/* ---------- RELIEF CAMP ---------- */
+{id:'ca_food',loc:['camp'],ph:'m',title:'Breakfast',
+ text:`Breakfast: lumpy porridge and bacon that smells wrong. One man says the food here "could not be sold over the counter in a store."`,
+ ch:[
+  {t:'Eat everything',p:.8,fx:{h:-4},r:`It stays down. Mostly.`,fail:{fx:{h:-2,hp:-2},r:`Dysentery. Two days of misery in the bunkhouse.`}},
+  {t:'Just the porridge',fx:{h:-2},r:`Safe and grey.`}
+ ]},
+{id:'ca_food2',loc:['camp'],ph:'m',title:'Supper Line',
+ text:`The cook is ladling out stew. Rumour is he's been selling the good meat in town.`,
+ ch:[
+  {t:'Eat and keep your mouth shut',fx:{h:-3},r:`It's food.`},
+  {t:'Complain to the camp foreman',p:.3,fx:{h:-3},r:`The foreman actually checks. Better stew for a week.`,fail:{fx:{h:-1,flag:'troublemaker'},r:`"Troublemaker." Your name goes in a book.`}}
+ ]},
+{id:'ca_work',loc:['camp'],ph:'d',title:'Twenty Cents a Day',
+ text:`You're clearing stumps for a road that goes nowhere. Eight hours a day, every day. No sports, no recreation, nothing else to do.`,
+ ch:[
+  {t:'Work steady and keep your head down',fx:{$:20,codex:['Twenty Cents a Day',`Relief camp workers were paid twenty cents a day plus room and board. Red Walsh remembered tar-paper bunkhouses, hard beds without mattresses, poor food — and nothing to do but work.`]},r:`Another twenty cents. Another day.`},
+  {t:'Go back to check a stump charge that did not blow',death:DEATHS.campAccident},
+  {t:'Slack off in the bush',p:.6,fx:{hp:1},r:`An hour's nap in the shade.`,fail:{r:`Caught. You're thrown out of camp.`,go:()=>arrive('kamloops',0,{months:0,how:`Expelled from the camp, you walk two days down the logging road to the rail line.`})}}
+ ]},
+{id:'ca_union',loc:['camp'],ph:'d',req:s=>s.month>=48&&s.month<=65,force:true,title:'The Union',
+ text:`The Relief Camp Workers' Union is organizing. Men across BC plan to walk out of the camps in protest and go to Vancouver. "We're not slaves," says the organizer.`,
+ ch:[
+  {t:'Join the walkout',fx:{flag:'strike'},r:`You walk out with the others. Over a thousand men are heading to Vancouver.`,go:s=>arrive('vancouver',0,{months:Math.max(0,63-s.month),how:`Spring 1935. You and hundreds of strikers flood into Vancouver, marching, holding rallies, and passing tin cans for donations.`,keepFriend:true})},
+  {t:'Stay in camp',r:`You stay. The bunkhouse is much quieter afterward.`}
+ ]},
+{id:'ca_mates',loc:['camp'],ph:'d',title:'Bunkhouse Nights',
+ text:`A fellow named Red plays a mouth organ after supper. A few men sing along.`,
+ ch:[
+  {t:'Join in',p:.55,fx:{bond:'friend',friend:'Red'},r:`You know the words to "Hallelujah, I'm a Bum." By the end of the night you and Red are friends.`,fail:{r:`You sing badly. Nobody minds, but nobody talks to you either.`}},
+  {t:'Turn in early',fx:{hp:1},r:`Bedbugs keep you company.`}
+ ]},
+
+/* ---------- VANCOUVER ---------- */
+{id:'v_chinatown',loc:['vancouver'],ph:'m',yr:[1931,1935],title:'Chinatown',
+ text:`In Chinatown, elderly men — many of whom once built the railway you ride — are begging in the street. Some have starved to death. The province pays a church to feed Chinese men on relief, but at half of what it spends on a white man.`,
+ ch:[
+  {t:'Share your bread with an old man',p:.5,fx:{h:1,bond:'friend',friend:'Mr. Wong',codex:['Chinese Canadians in the Depression',`By 1932, destitute Chinese men were begging in Vancouver's streets, and some starved. Relief for a Chinese man was set at half of what was spent on a white man. Some said they would rather starve than accept it.`]},r:`Mr. Wong worked on the CPR in 1884. He tells you about the mountains. You come back the next morning, and the next.`,fail:{fx:{h:1},r:`He nods his thanks and shuffles away.`}},
+  {t:'Walk on',r:`You walk on.`}
+ ]},
+{id:'v_beach',loc:['vancouver'],ph:'m',title:'Low Tide',
+ text:`At low tide on the beaches, people dig for clams and pull mussels off the rocks.`,
+ ch:[
+  {t:'Dig clams',p:.65,fx:{h:-3},r:`A bucket of clams boiled over a beach fire.`,fail:{r:`Everyone else got here first.`}},
+  {t:'Eat the mussels raw from the rocks near the sewer outfall',death:D('ILL','Typhoid Fever',`The fever starts three days later. The hospital's charity ward is full.`,`Poor sanitation and hunger made diseases like typhoid a threat in shanty towns and jungles.`)}
+ ]},
+{id:'v_pattullo',loc:['vancouver'],ph:'d',yr:[1934,1937],title:"Pattullo's Little New Deal",
+ text:`Premier Pattullo's "Little New Deal" is funding public works — a new city hall for Vancouver and a new bridge over the Fraser River at New Westminster.`,
+ ch:[
+  {t:'Apply at the bridge site',p:.3,fx:{bond:'work',codex:["Pattullo's Little New Deal",`BC Premier Dufferin Pattullo, elected in 1933, raised the minimum wage, increased relief by 20%, and launched public works like the Fraser River bridge and Vancouver's city hall. Ottawa challenged his authority, and the programs were short-lived.`]},r:`Hired! Real wages, building something that will last.`,fail:{r:`Married men with Vancouver addresses get the jobs first.`}},
+  {t:'Ask about city hall construction',p:.2,fx:{$:200},r:`Two weeks of labouring work.`,fail:{r:`Nothing.`}}
+ ]},
+{id:'v_trek',loc:['vancouver'],ph:'d',req:s=>s.month>=60&&s.month<=65,force:true,title:'On to Ottawa!',
+ text:`Over a thousand relief camp strikers have filled Vancouver. Now they're climbing onto freight cars bound for Ottawa to take their complaints straight to Prime Minister Bennett. "On to Ottawa!"`,
+ ch:[
+  {t:'Join the On-to-Ottawa Trek',fx:{flag:'trek',codex:['The On-to-Ottawa Trek',`In 1935, over a thousand men left the BC relief camps in protest and gathered in Vancouver. Led by their union, they rode freight cars toward Ottawa, gaining supporters across the Prairies — until the RCMP stopped them in Regina.`]},r:`You climb onto the roof of a boxcar with hundreds of others. People along the line cheer.`,go:()=>trekRide()},
+  {t:'Stay in Vancouver',r:`You watch the trains pull out, men waving from every roof.`}
+ ]},
+{id:'v_postoffice',loc:['vancouver'],ph:'d',req:s=>s.month>=96&&s.month<=101,force:true,title:'The Sit-Down Strike',
+ text:`The relief camps are closed and BC has cut relief payments. 1600 jobless men have occupied the Vancouver Art Gallery, the Georgia Hotel, and the main post office.`,
+ ch:[
+  {t:'Join the men at the Art Gallery',p:.75,fx:{bond:'friend',friend:'the sitdowners',h:-2},r:`After weeks of sitting in, the gallery protesters leave peacefully. You've made friends who'd give you their last smoke.`,fail:{fx:{h:2},r:`Weeks of sitting on a marble floor. It ends without anything changing.`}},
+  {t:'Join the men at the post office',p:.35,fx:{bond:'friend',friend:'the sitdowners',hp:-2},r:`The police clear the post office with tear gas. You escape, choking, with your comrades.`,fail:{death:D('INJURED','"Bloody Sunday," 1938',`The police fire tear gas into the post office and wade in with clubs as the men come out. You're beaten unconscious in the street.`,`In 1938, sit-down protesters occupied Vancouver's post office, Art Gallery, and Georgia Hotel. Most left peacefully, but the post office occupiers were evicted with tear gas, followed by two days of street fighting.`)}},
+  {t:'Stay away from trouble',r:`You stay away.`}
+ ]},
+{id:'v_docks',loc:['vancouver'],ph:'d',title:'The Waterfront',
+ text:`The longshoremen are on strike. A shipping company is hiring replacement workers — "scabs" — at fifty cents an hour.`,
+ ch:[
+  {t:'Cross the picket line',p:.5,fx:{$:400},r:`Four dollars. The strikers spit at you on the way out.`,fail:{death:D('INJURED','Beaten on the Picket Line',`The strikers are waiting at the end of the shift. You wake up in the hospital.`,`With so many unemployed, companies could easily hire replacement workers, and strikes often turned violent.`)}},
+  {t:'Bring the strikers coffee instead',p:.5,fx:{bond:'friend',friend:'Mike the longshoreman'},r:`A longshoreman named Mike shakes your hand. "Solidarity, brother."`,fail:{r:`They take the coffee but eye you suspiciously.`}}
+ ]},
+
+/* ---------- ANYWHERE (except camp) ---------- */
+{id:'g_hobosign',loc:['any'],ph:'m',title:'A Chalk Mark',
+ text:`A chalk mark on a gatepost: a hobo sign. This one means "kind woman lives here."`,
+ ch:[
+  {t:'Knock and offer to chop wood for a meal',p:.65,fx:{h:-4},r:`An hour of chopping. A plate of eggs and potatoes, and she wraps up bread for later.`,fail:{r:`Somebody has scratched out the mark. Nobody answers.`}},
+  {t:'Knock and ask for a handout, no work',p:.35,fx:{h:-2},r:`She gives you a sandwich at the door.`,fail:{r:`"Not without work." The door closes.`}}
+ ]},
+{id:'g_slough',loc:['any'],ph:'m',title:'Thirst',
+ text:`You're parched after a long hot walk. There's a slough beside the tracks — green and still, with cattle standing in it.`,
+ ch:[
+  {t:'Drink deep',p:.5,fx:{hp:1},r:`It tastes awful, but you're fine.`,fail:{death:D('ILL','Typhoid',`A week later, the fever comes. Delirium. Nobody knows your name.`,`Contaminated water spread disease among people living rough. Many couldn't afford medical care.`)}},
+  {t:'Walk on to town with a dry throat',fx:{hp:-1,h:1},r:`You make it. Barely.`}
+ ]},
+{id:'g_pencils',loc:['any'],ph:'m',title:'Street Corner',
+ text:`Men on the corner are selling pencils and shoelaces, or simply holding signs.`,
+ ch:[
+  {t:'Spend 5¢ on pencils to resell',need:s=>s.money>=5,needText:'Need 5¢',p:.55,fx:{$:15},r:`You sell them all. A small profit.`,fail:{fx:{$:-5},r:`Nobody buys.`}},
+  {t:'Hold out your hat',p:.4,fx:{$:8},r:`A few coins. A few cold looks.`,fail:{r:`Nothing but stares.`}},
+  {t:'Buy a hot meal at a café (25¢)',need:s=>s.money>=25,needText:'Need 25¢',fx:{h:-5,$:-25},r:`Meat, potatoes, gravy. You wipe the plate with your bread.`}
+ ]},
+{id:'g_garbage',loc:['any'],ph:'m',title:'Behind the Café',
+ text:`Behind a café, the cook throws out the scraps at 6 a.m. Three other men are already waiting.`,
+ ch:[
+  {t:'Wait your turn with the others',p:.55,fx:{h:-2},r:`Potato peelings, bread crusts, a chicken bone. It's something.`,fail:{r:`Nothing left by the time it's your turn.`}},
+  {t:'Offer to wash dishes instead',p:.35,fx:{h:-4},r:`Three hours at the sink for a hot breakfast.`,fail:{r:`"Got a dishwasher. Got ten more asking."`}}
+ ]},
+{id:'g_coffee',loc:['any'],ph:'m',title:'Bennett Coffee',
+ text:`Some men by a fire are brewing "Bennett coffee" — roasted wheat in boiled water — and passing it around with a bit of bread.`,
+ ch:[
+  {t:'Sit down and share',fx:{h:-2,codex:['Bennett Blankets and Bennett Coffee',`Canadians blamed Prime Minister R.B. Bennett for the hard times. A newspaper used as a blanket was a "Bennett blanket," roasted wheat was "Bennett coffee," and a car pulled by horses was a "Bennett buggy."`]},r:`Bitter and hot. "To R.B. Bennett," someone says, and everyone laughs.`},
+  {t:'Keep moving',r:`You keep moving.`}
+ ]},
+{id:'g_cop',loc:['any'],ph:'d',title:'The Town Constable',
+ text:`A constable taps you with his nightstick. "You. Vagrant? We've got a law about that."`,
+ ch:[
+  {t:'"Yes sir. Leaving town soon, sir."',fx:{leave:true},r:`"See that you do." You'll have to move on soon.`},
+  {t:'Argue that you have every right to be here',death:DEATHS.vagrancy},
+  {t:'Run',p:.5,r:`You lose him in the alleys.`,fail:{death:DEATHS.vagrancy}}
+ ]},
+{id:'g_radio',loc:['any'],ph:'d',yr:[1934,1939],title:'The Radio in the Window',
+ text:s=>yearOf(s)>=1937?`A crowd stands outside a hardware store listening to the radio: "The Happy Gang," broadcast coast to coast on the new CBC.`:`A crowd stands outside a store listening to news of the Dionne quintuplets — five baby girls born in northern Ontario, now a worldwide sensation.`,
+ ch:[
+  {t:'Stand and listen awhile',fx:{hp:1,codex:['Distractions from Despair',`Radio, movies, and magazines stayed hugely popular during the Depression. The CBC was created in 1936. The Dionne quintuplets (born 1934) became an international sensation — though they were later found to have been denied normal lives.`]},r:`For twenty minutes, you forget to be hungry.`},
+  {t:'Use the crowd to pick a pocket',p:.4,fx:{$:100},r:`A dollar! You feel sick about it.`,fail:{death:D('JAILED','Pickpocketing',`A hand clamps your wrist. The man you robbed is an off-duty policeman.`,`Hard times pushed some to crime, and the courts punished poor people harshly.`)}}
+ ]},
+{id:'g_letter',loc:['any'],ph:'d',req:s=>!s.flags.letter&&!s.bonds.family,title:'Three Cents',
+ text:s=>`You pass a post office. A stamp costs three cents. You could write to ${FAMILY[s.bg].who} in ${LOCS[FAMILY[s.bg].loc].short}.`,
+ ch:[
+  {t:'Write the letter',need:s=>s.money>=3,needText:'Need 3¢',fx:{$:-3,flag:'letter'},r:`You write that you're fine. You're not. You ask if you can visit.`},
+  {t:'Not yet',r:`Maybe when things are better.`}
+ ]},
+{id:'g_bennett',loc:['any'],ph:'d',yr:[1931,1935],req:s=>!s.flags.wroteBennett,title:'Dear Mr. Bennett',
+ text:`People say you can write to Prime Minister Bennett himself. Most folks hate him. But there are rumours he answers some letters.`,
+ ch:[
+  {t:'Spend 3¢ and write to the Prime Minister',need:s=>s.money>=3,needText:'Need 3¢',p:.15,fx:{$:497,flag:'wroteBennett',codex:["Bennett's Secret",`R.B. Bennett was a millionaire who lived in the Château Laurier, and many Canadians hated him. But after his death, his papers showed he had secretly sent five dollars of his own money to many desperate people who wrote to him.`]},r:`Weeks later, an envelope with a five-dollar bill. No note. You'll never know it came from Bennett's own pocket.`,fail:{fx:{$:-3,flag:'wroteBennett'},r:`No reply ever comes.`}},
+  {t:"Bennett? He doesn't care about people like you.",r:`You keep your three cents.`}
+ ]},
+{id:'g_cards',loc:['any'],ph:'d',title:'Poker for Pennies',
+ text:`Men are playing poker on an upturned crate.`,
+ ch:[
+  {t:'Bet half your money',need:s=>s.money>=4,needText:'No money'},
+  {t:'Deal yourself an extra ace',p:.4,fx:{$:50},r:`Fifty cents richer.`,fail:{death:D('INJURED','Caught Cheating',`They catch the ace in your sleeve. You won't use that hand again.`,`Desperation turned ordinary men into gamblers and thieves — and the road had no courts.`)}},
+  {t:'Just watch',r:`You watch, and learn who to avoid.`}
+ ]},
+{id:'g_kid',loc:['any'],ph:'d',title:'The Kid',
+ text:`A boy, maybe fifteen, is riding the rods alone. He left home so his family would have one less mouth to feed. He's terrified.`,
+ ch:[
+  {t:'Share your food and teach him the ropes',fx:{h:2,bond:'friend',friend:'young Billy'},r:`Billy sticks to you like a burr. Looking out for someone gives you something to live for.`},
+  {t:'Send him home',p:.6,fx:{hp:1},r:`You give him your last advice: go home, they'll be glad. Maybe he listens.`,fail:{r:`"There's nothing at home." He walks off toward the yards.`}},
+  {t:'Ignore him',r:`Everybody has their own troubles.`}
+ ]},
+{id:'g_doorwork',loc:['any'],ph:'d',title:'Door to Door',
+ text:`You spend the afternoon going door to door, asking for any kind of work.`,
+ ch:[
+  {t:'Ask at houses',p:.3,fx:{$:25,h:-2},r:`A widow pays you a quarter and lunch to dig her garden.`,fail:{r:`"No." "No." "Sorry." "No." Doors close all afternoon.`}},
+  {t:'Ask at businesses',p:.15,fx:{$:100},r:`A shopkeeper needs a load of coal shovelled. A dollar!`,fail:{r:`Every shop has a sign: NO HELP WANTED.`}}
+ ]},
+
+/* ---------- FAMILY (in family's town) ---------- */
+{id:'g_family',loc:['any'],ph:'d',rep:true,pri:true,req:s=>s.loc===FAMILY[s.bg].loc&&!s.bonds.family,title:'Family',
+ text:s=>`${FAMILY[s.bg].who.charAt(0).toUpperCase()+FAMILY[s.bg].who.slice(1)} should be somewhere nearby. ${s.flags.letter?`You wrote ahead — maybe they're expecting you.`:`They don't know you're coming.`}`,
+ ch:[
+  {t:'Go find them',p:s=>s.flags.letter?.6:.3,fx:{bond:'family',h:-4},r:s=>({farm:`Margaret opens the door, sees you, and bursts into tears. Her husband is on relief and they have three kids in two rooms — but she sets another place at the table. "You're family."`,immigrant:`Petro's wife pulls you inside and won't let go. They have almost nothing, but there's a mattress in the kitchen and a pot of borscht. "Now you are home."`,mill:`Tom is thin as a rail, his farm half-buried in dust. He grips your hand for a long time. "Stay. We'll starve together, eh?"`})[s.bg],
+   fail:{fx:{h:-3,$:25},r:`They've moved. A neighbour knows where — but when you find them, there are too many mouths already. They give you a meal and a quarter, and nobody can look at each other. Maybe another time.`}},
+  {t:"You're too ashamed to show up like this",r:`Not today. Maybe when you have something to bring.`}
+ ]}
+];
+
+/* Poker needs a custom result */
+EVENTS.find(e=>e.id==='g_cards').ch[0].custom = () => {
+  const bet = Math.floor(S.money/2);
+  if (chance(.4)) { S.money += bet; return {r:`You win! +${money(bet)}.`, d:[{t:`+${money(bet)}`}]}; }
+  S.money -= bet; return {r:`You lose ${money(bet)}. Easy come, easy go — except it never came easy.`, d:[{t:`−${money(bet)}`,bad:1}]};
+};
+
+// Story events happen only once per life; everything else can recur on a new visit.
+const ONCE = new Set(['f_bank','f_cod','f_olsens','r_riot','x_camp','k_pan','k_sid','ca_union','v_trek','v_postoffice','g_letter','g_bennett','w_sam','v_chinatown','f_supper']);
+
+const FALLBACK = {
+  m:{title:'Nothing in Sight',text:`There's nothing to eat anywhere you can see.`,ch:[
+    {t:'Scrounge through garbage bins',p:.5,fx:{h:-2},r:`Stale crusts and a wrinkled apple.`,fail:{r:`Nothing.`}},
+    {t:'Go without',fx:{h:1},r:`You tighten your belt another notch.`}]},
+  d:{title:'A Long Afternoon',text:`Another long, empty afternoon.`,ch:[
+    {t:'Look for any kind of work',p:.15,fx:{$:50},r:`Half a day unloading a truck. Fifty cents.`,fail:{r:`Nothing, again.`}},
+    {t:'Rest in the shade and save your strength',fx:{hp:1},r:`You rest.`}]}
+};
+
+/* ====================================================================
+   ENGINE
+   ==================================================================== */
+let S = null;
+let CODEX = {};
+try { CODEX = JSON.parse(localStorage.getItem('rods_codex') || '{}'); } catch(e) { CODEX = {}; }
+function addCodex(t,x){ const isNew=!CODEX[t]; CODEX[t]=x; try{localStorage.setItem('rods_codex',JSON.stringify(CODEX));}catch(e){} return isNew; }
+
+const ENDINGS = {
+  all3:['Ending: You Found Your Place','You survived the Depression with work, a friend, and family. Very few players — and very few real Canadians — ever manage it.'],
+  some:['Ending: Survived, Barely','You survived the decade with some community around you, but not everything you hoped for.'],
+  none:['Ending: Survived, Alone','You survived the decade — alone, like thousands of young men on the road.']
+};
+
+function allRecords(){
+  const set = {};
+  const scan = o => { if(!o) return;
+    if (o.death) set[o.death.title]=1;
+    if (o.fx && o.fx.codex) set[o.fx.codex[0]]=1;
+    if (o.fail) scan(o.fail); };
+  EVENTS.forEach(e=>e.ch.forEach(scan));
+  Object.values(DEATHS).forEach(d=>set[d.title]=1);
+  Object.values(ENDINGS).forEach(e=>set[e[0]]=1);
+  return Object.keys(set).length;
+}
+
+function newRun(bg){
+  const b = BGS[bg];
+  S = {bg, loc:b.start, month:START_MONTH, days:1, daysHere:0, phase:'m', hunger:3, hp:8, money:b.money,
+    bonds:{work:false,friend:false,family:false}, workLoc:null, flags:{}, seen:new Set(),
+    stop:{seen:new Set()}, visited:new Set([b.start]), friendName:null, choices:0};
+  render({kind:'story', title:b.name, sub:dateStr(S.month)+' — '+LOCS[S.loc].name, text:b.intro,
+    choices:[{label:'Begin', action:playPhase}], hud:true});
+}
+
+const PH_LABEL = {m:'Morning — Find Food', d:'Afternoon — Work & Community', n:'Night — Find Shelter'};
+
+function playPhase(){
+  if (S.phase==='n') showEvent(nightEvent());
+  else showEvent(pickEvent());
+}
+
+function pickEvent(){
+  const y = yearOf(S), L = S.loc;
+  const ok = e => e.ph===S.phase && (e.loc.includes(L) || (e.loc.includes('any') && L!=='camp'))
+    && (!e.yr || (y>=e.yr[0] && y<=e.yr[1])) && (!e.req || e.req(S));
+  let pool = EVENTS.filter(e => ok(e) && !S.stop.seen.has(e.id) && !(ONCE.has(e.id) && S.seen.has(e.id)));
+  const forced = pool.filter(e=>e.force); if (forced.length) return forced[0];
+  const pri = pool.filter(e=>e.pri); if (pri.length && chance(.6)) return pick(pri);
+  if (!pool.length) pool = EVENTS.filter(e => ok(e) && !ONCE.has(e.id) && e.id!==S.lastEv);
+  if (!pool.length) return FALLBACK[S.phase];
+  const weighted = [];
+  pool.forEach(e => { const w = e.loc.includes('any') ? 1 : 3; for(let i=0;i<w;i++) weighted.push(e); });
+  return pick(weighted);
+}
+
+function showEvent(ev){
+  if (ev.id){ S.seen.add(ev.id); S.stop.seen.add(ev.id); S.lastEv = ev.id; }
+  const text = typeof ev.text==='function' ? ev.text(S) : ev.text;
+  const choices = ev.ch.filter(c=>!c.req || c.req(S)).map(c=>{
+    const blocked = c.need && !c.need(S);
+    return {label:c.t, disabled:blocked, note:blocked?c.needText:'', raw:c, action:()=>resolve(ev,c)};
+  });
+  render({kind:'event', phase:ev.phase||PH_LABEL[S.phase], title:ev.title||'', text, choices, hud:true});
+}
+
+function resolve(ev,c){
+  S.choices++;
+  if (c.custom){ const o=c.custom(); return showResult(o.r,o.d,advance); }
+  if (c.death) return gameOver(c.death);
+  const p = c.p===undefined ? 1 : (typeof c.p==='function' ? c.p(S) : c.p);
+  const ok = chance(p);
+  const br = ok ? c : (c.fail || {r:`It doesn't work out.`});
+  if (!ok && br.death) return gameOver(br.death);
+  const deltas = applyFx(br.fx || {});
+  const text = typeof br.r==='function' ? br.r(S) : (br.r || '');
+  const next = br.go ? () => br.go(S) : (ev.after || advance);
+  showResult(text, deltas, next, ev.phase);
+}
+
+function showResult(text, deltas, next, phase){
+  render({kind:'result', phase:phase||PH_LABEL[S.phase], text, deltas, choices:[{label:'Continue', action:next}], hud:true});
+}
+
+function applyFx(fx){
+  const d = [];
+  if (fx.h){ const before=S.hunger; S.hunger=clamp(S.hunger+fx.h,0,10); const dd=S.hunger-before;
+    if(dd<0) d.push({t:`Fed: hunger ${dd}`}); else if(dd>0) d.push({t:`Hunger +${dd}`,bad:1}); }
+  if (fx.hp){ const before=S.hp; S.hp=clamp(S.hp+fx.hp,0,10); const dd=S.hp-before;
+    if(dd>0) d.push({t:`Health +${dd}`}); else if(dd<0) d.push({t:`Health ${dd}`,bad:1}); }
+  if (fx.$==='zero'){ if(S.money>0) d.push({t:`Lost ${money(S.money)}`,bad:1}); S.money=0; }
+  else if (fx.$){ S.money=Math.max(0,S.money+fx.$); d.push(fx.$>0?{t:`+${money(fx.$)}`}:{t:`−${money(-fx.$)}`,bad:1}); }
+  if (fx.friend && !S.bonds.friend) S.friendName = fx.friend;
+  if (fx.bond && !S.bonds[fx.bond]){ S.bonds[fx.bond]=true; if(fx.bond==='work') S.workLoc=S.loc;
+    d.push({t:`COMMUNITY FOUND: ${fx.bond.toUpperCase()}`,big:1}); }
+  if (fx.lose && S.bonds[fx.lose]){ S.bonds[fx.lose]=false; d.push({t:`COMMUNITY LOST: ${fx.lose.toUpperCase()}`,bad:1}); }
+  if (fx.flag) [].concat(fx.flag).forEach(f=>S.flags[f]=true);
+  if (fx.leave) S.daysHere = Math.max(S.daysHere,2);
+  if (fx.codex && addCodex(fx.codex[0],fx.codex[1])) d.push({t:`New history record: ${fx.codex[0]}`,big:1});
+  return d;
+}
+
+function advance(){
+  if (!tick()) return;
+  if (S.phase==='m'){ S.phase='d'; playPhase(); }
+  else if (S.phase==='d'){ S.phase='n'; playPhase(); }
+  else endDay();
+}
+
+function tick(){
+  if (S.phase!=='m') S.hunger = clamp(S.hunger+1,0,10);
+  if (S.hunger>=10){ gameOver(DEATHS.starve); return false; }
+  if (S.hunger>=9) S.hp -= 1;
+  if (S.hp<=0){ gameOver(DEATHS.exhaust); return false; }
+  return true;
+}
+
+function endDay(){ S.days++; S.daysHere++; S.phase='m'; if (S.hunger<=5) S.hp=clamp(S.hp+1,0,10); crossroads(); }
+
+/* ---------- NIGHT ---------- */
+function nightEvent(){
+  const L=S.loc, w=isWinter(S), cold = w && L!=='vancouver', ch=[];
+  let text = cold ? `Night falls, and it's bitterly cold — the kind of prairie cold that kills.`
+    : (w ? `Night falls with cold, soaking rain.` : `The sun goes down. You need somewhere to sleep.`);
+  if (L==='camp') return {title:'The Bunkhouse', text:`Tar-paper shacks, hard-board bunks with no mattresses, no sheets — just a blanket and the bedbugs.`, ch:[
+    {t:'Climb into your bunk',fx:{},r:`You scratch until you fall asleep.`},
+    {t:"Sneak into the cook shack for extra food",p:.5,fx:{h:-2},r:`A hunk of bread and a can of beans. Worth it.`,fail:{fx:{$:-100},r:`Caught. A week's pay docked.`}}]};
+  if (S.bonds.family && FAMILY[S.bg].loc===L && !S.stop.full)
+    ch.push({t:"Sleep on the floor at your family's place",fx:{hp:1},r:`Crowded, poor, and warm. The kids fall asleep against you.`});
+  if (S.bonds.work && S.workLoc===L)
+    ch.push({t:'Sleep in the bunkhouse at work',fx:{hp:1},r:`A real bed, and a job in the morning.`});
+  if (L==='farm'){
+    if (S.bg==='farm' && !S.flags.foreclosed) ch.push({t:'Sleep in your own house',fx:{hp:1},r:`Dust on the pillow, but a roof is a roof.`});
+    ch.push({t:"Sleep in an abandoned farmhouse — a \"Bennett barnyard\"",p:cold?.6:.9,fx:{hp:cold?-1:0},r:`Wind howls through the broken windows, but it's shelter.`,
+      fail:cold?{death:DEATHS.freeze}:{fx:{hp:-1},r:`Rats all night.`}});
+    ch.push({t:'Ask a farmer if you can sleep in his hayloft',p:.55,fx:{h:-1},r:`He shrugs. His wife brings a plate out to the barn.`,
+      fail:{fx:{hp:cold?-3:-1},r:`"Move along." You sleep in a ditch.`}});
+  } else {
+    ch.push({t:'Rent a cot in a flophouse (25¢)',need:s=>s.money>=25,needText:'Need 25¢',p:.75,fx:{$:-25,hp:1},r:`Forty men in one room, snoring. But it's warm.`,
+      fail:{fx:{$:-25,hp:-1},r:`Lice. And by morning someone has stolen your boots.`}});
+    ch.push({t:'Line up at the Salvation Army hostel',p:.5,fx:{hp:1,h:-1},r:`You sit through the sermon, then get a bowl of soup and a cot.`,
+      fail:{fx:{hp:cold?-3:-1},r:`All the beds are full. You walk the streets all night to keep from freezing.`}});
+    ch.push({t:'Ask the police for a night in the cells',p:.7,fx:{leave:true},r:`Some towns let drifters sleep in jail. A hard bench and a locked door — but warm. At dawn you're told to get out of town.`,
+      fail:{death:DEATHS.vagrancy}});
+    ch.push({t:'Sleep in the hobo jungle by the tracks',p:cold?.45:(L==='kamloops'?.92:.82),fx:{hp:cold?-1:0},r:`A spot by somebody's fire. Men trade stories until they drift off.`,
+      fail:cold?{death:DEATHS.freeze}:{fx:{$:'zero'},r:`You wake to find your pockets slit open. Everything's gone.`}});
+    ch.push({t:'Crawl into an empty boxcar in the rail yard',p:.6,fx:{},r:`Out of the wind. You sleep with one eye open.`,fail:{death:DEATHS.bull}});
+    ch.push({t:"Sleep on a park bench under a \"Bennett blanket\" (newspapers)",p:cold?.3:.7,fx:{hp:-1},r:`Stiff and sore, but alive.`,
+      fail:{death:cold?DEATHS.freeze:DEATHS.vagrancy}});
+  }
+  return {title:'Night', text, ch};
+}
+
+/* ---------- CROSSROADS ---------- */
+function settledHere(){
+  const L=S.loc;
+  return L==='camp' || (L==='farm'&&S.bg==='farm'&&!S.flags.foreclosed)
+    || (S.bonds.family&&FAMILY[S.bg].loc===L&&!S.stop.full) || (S.bonds.work&&S.workLoc===L);
+}
+
+function crossroads(){
+  if (S.month>=END_MONTH) return ending();
+  const L=S.loc, ch=[];
+  if (L==='camp' && S.month>=78){
+    return render({kind:'story', title:'The Camps Close', sub:dateStr(S.month),
+      text:`<p>The federal government is shutting down the relief camps. You're handed your last pay and put on a truck to the coast.</p>`,
+      choices:[{label:'Continue', action:()=>arrive('vancouver',0,{months:1,how:'The truck drops you on a Vancouver street corner with hundreds of other former camp men.'})}], hud:true});
+  }
+  const settled = settledHere();
+  let text = `<p>Day ${S.daysHere+1} in ${LOCS[L].short}. ${dateStr(S.month)}.</p>`;
+  if (settled && S.daysHere<4) ch.push({label:'Stay another day here', action:playPhase});
+  else if (settled) text += `<p>You've been here a while. Settle in for a season, or move on.</p>`;
+  else if (S.daysHere<3) ch.push({label:'Stay another day here', action:playPhase});
+  else {
+    text += `<p><b>The local police know your face now.</b> Drifters who stay too long get arrested for vagrancy.</p>`;
+    ch.push({label:'Stay anyway and risk the vagrancy law', action:()=>{
+      S.choices++;
+      if (chance(.5)) gameOver(DEATHS.vagrancy);
+      else showResult(`You keep your head down and nobody stops you. Today.`, [], playPhase);
+    }});
+  }
+  if (S.bonds.work && S.workLoc===L) ch.push({label:'Keep working — let the months pass', action:workStint});
+  if (S.bonds.family && FAMILY[S.bg].loc===L && !S.stop.full) ch.push({label:'Stay with your family for a season', action:familyStint});
+  if (L==='farm' && S.bg==='farm' && !S.flags.foreclosed) ch.push({label:'Hang on at the farm for another season', action:farmStint});
+  if (L==='camp'){
+    ch.push({label:'Stay in camp for the season — let the months pass', action:campStint});
+    ch.push({label:'Walk out of camp (to Kamloops)', action:()=>arrive('kamloops',0,{months:0,how:'You walk two days down the logging road to the rail line.'})});
+  } else ch.push({label:'Ride the rods — hop a freight to somewhere new', action:chooseDest});
+  if (S.bonds.work && S.workLoc===L) text += `<p>You have a job here. If you leave, you lose it.</p>`;
+  render({kind:'event', phase:'Dawn — Your Next Move', title:'Crossroads', text, choices:ch, hud:true});
+}
+
+function stintCommon(months){
+  S.month += months; S.days += months*30; S.daysHere = 0; S.stop.seen = new Set();
+}
+function workStint(){
+  S.choices++;
+  const m = 5+ri(0,3); stintCommon(m);
+  S.hunger = 3; S.hp = clamp(S.hp+1,0,10); const pay = ri(300,700); S.money += pay;
+  if (chance(.07)) return gameOver(DEATHS.workAccident);
+  let text = `<p>${m} months of steady work. Same bed every night, three meals a day. You save ${money(pay)}.</p>`;
+  const d=[{t:`+${money(pay)}`}];
+  if (chance(.33)){
+    S.bonds.work=false; S.workLoc=null;
+    text += `<p><b>Then the boss calls everyone together. Orders have dried up. "I'm sorry, boys." You're laid off.</b></p>`;
+    d.push({t:'COMMUNITY LOST: WORK',bad:1});
+  }
+  if (S.month>=END_MONTH) return showResult(text,d,ending,'Time Passes');
+  showResult(text,d,crossroads,'Time Passes');
+}
+function campStint(){
+  S.choices++;
+  const m = 4+ri(0,2); stintCommon(m);
+  S.hunger = 4; S.hp = clamp(S.hp-1,1,10); const pay = m*600; S.money += pay;
+  if (chance(.06)) return gameOver(DEATHS.campAccident);
+  showResult(`<p>${m} months in camp. Eight hours a day, every day, clearing bush and building roads. No sports, no recreation, nothing else. Twenty cents a day adds up to ${money(pay)}.</p><p>You're alive. You're not living.</p>`,
+    [{t:`+${money(pay)}`},{t:'Health −1',bad:1}], crossroads, 'Time Passes');
+}
+function farmStint(){
+  S.choices++;
+  const m = 4+ri(0,2); stintCommon(m);
+  S.hunger = 6; 
+  let text = `<p>${m} months of fighting the dust. You plant what you can; the wind takes most of it. You live on gophers, thistle, and potatoes.</p>`;
+  if (S.flags.ateSeed || chance(.6)){
+    S.flags.foreclosed = true; S.daysHere = 2;
+    text += `<p><b>${S.flags.ateSeed?'With no seed to plant, there is no crop at all. ':''}The bank's letter finally comes: foreclosure. The farm is gone.</b></p>`;
+  }
+  if (S.month>=END_MONTH) return showResult(text,[],ending,'Time Passes');
+  showResult(text,[],crossroads,'Time Passes');
+}
+function familyStint(){
+  S.choices++;
+  const m = 3+ri(0,2); stintCommon(m);
+  S.hunger = 4; S.hp = clamp(S.hp+1,0,10);
+  let text = `<p>${m} months with family. You do odd jobs, hand over every cent, and sleep on the kitchen floor.</p>`;
+  if (chance(.4)){
+    S.stop.full = true; S.daysHere = 2;
+    text += `<p><b>But there just isn't enough food for everyone. One night, you overhear them talking quietly about it. In the morning you tell them you've heard of work somewhere else.</b> (They're still your family — but you can't stay.)</p>`;
+  }
+  if (S.month>=END_MONTH) return showResult(text,[],ending,'Time Passes');
+  showResult(text,[],crossroads,'Time Passes');
+}
+
+/* ---------- RIDING THE RODS ---------- */
+function chooseDest(){
+  const from = LINE.indexOf(S.loc);
+  const ch = LINE.filter(l=>l!==S.loc).map(l=>{
+    const d = Math.abs(LINE.indexOf(l)-from);
+    return {label:`${LOCS[l].short} — ${d} stop${d>1?'s':''} down the line`, action:()=>rideEvent(l,d)};
+  });
+  ch.push({label:'Never mind', action:crossroads});
+  let text = `<p>Where to? Longer rides are riskier and more months will pass on the road.</p>`;
+  if (S.bonds.work) text += `<p><b>If you leave, you lose your job.</b></p>`;
+  render({kind:'event', phase:'Riding the Rods', title:'The Freight Yard', text, choices:ch, hud:true});
+}
+
+function rideEvent(dest,dist){
+  const fi=LINE.indexOf(S.loc), di=LINE.indexOf(dest);
+  const mountains = Math.min(fi,di)<=1 && Math.max(fi,di)>=2;
+  const w = isWinter(S) && !(S.loc==='vancouver'&&dest==='kamloops');
+  const sid = S.flags.sid ? .08 : 0;
+  const fare = dist*300;
+  const go = () => arrive(dest,dist);
+  let text = `<p>You crouch in the weeds at the edge of the rail yard, waiting for the freight to ${LOCS[dest].short}. Railway police — "bulls" — walk the line with lanterns and clubs.</p>`;
+  if (mountains) text += `<p>This route climbs through the Rocky Mountains — steep grades and long, smoky tunnels.</p>`;
+  if (w) text += `<p>It's winter. Wind on a moving train can freeze a man solid.</p>`;
+  if (S.flags.sid) text += `<p><i>Sid's advice runs through your head: wait for the grade, where she slows down.</i></p>`;
+  const ev = {title:'Riding the Rods', phase:'Riding the Rods', text, after:go, ch:[
+    {t:'Hide inside an empty boxcar',p:clamp(.93-dist*.015+sid,0,.97),r:`You roll the door almost shut and bury yourself in a corner. Hours of rattling darkness.`,fail:{death:pick([DEATHS.bull,DEATHS.trespass,DEATHS.bull,DEATHS.lockedIn])}},
+    {t:'Ride on the roof',p:clamp((w?.55:(mountains?.68:.82))+sid,0,.95),r:`You lie flat on the catwalk as the prairie flies past. Cinders sting your face.`,fail:{death:w?DEATHS.roofFreeze:(mountains?DEATHS.tunnel:DEATHS.roofFall)}},
+    {t:'Cling to the rods underneath the car',p:clamp(.6+sid,0,.95),r:`Inches above the rails, deafened, choking on dust. The bulls never look underneath.`,fail:{death:DEATHS.rods}},
+    {t:`Buy a ticket (${money(fare)})`,need:s=>s.money>=fare,needText:'Not enough money',fx:{$:-fare},r:`A seat on a real passenger car. The conductor eyes your clothes but takes your money.`},
+    {t:'Walk and hitchhike instead (much slower)',p:.8,fx:{hp:-1},r:`Weeks on dusty roads. Rides are rare.`,fail:{death:w?DEATHS.freeze:DEATHS.road},go:()=>arrive(dest,dist,{months:5+dist*2+ri(0,2)})}
+  ]};
+  showEvent(ev);
+}
+
+function trekRide(){
+  render({kind:'story', title:'On to Ottawa', sub:'June 1935',
+    text:`<p>Over a thousand men ride the tops of the freight cars through the mountains and across the Prairies. In Calgary and Moose Jaw, crowds cheer and bring food. More men climb aboard at every stop.</p><p>Then, in Regina, the RCMP stop the trains. The trekkers are herded into the exhibition stadium. Only the leaders are allowed to continue to Ottawa to meet Prime Minister Bennett.</p>`,
+    choices:[{label:'Continue', action:()=>arrive('regina',0,{months:Math.max(0,66-S.month),how:'Regina, Saskatchewan. The trek is stalled.',keepFriend:true})}], hud:true});
+}
+
+function arrive(dest,dist,opt={}){
+  const months = opt.months!==undefined ? opt.months : (4+dist+ri(0,3));
+  S.month += months; S.days += Math.max(1,months*30);
+  const notes = [];
+  if (S.bonds.work && S.workLoc!==dest){ S.bonds.work=false; S.workLoc=null; notes.push('You gave up your job to leave.'); }
+  if (S.bonds.friend && !opt.keepFriend && dest!==S.loc && chance(.2)){
+    S.bonds.friend=false; notes.push(`Somewhere along the line you lose touch with ${S.friendName||'your friend'}. Men on the road drift apart.`); }
+  S.loc=dest; S.daysHere=0; S.phase='m'; S.stop={seen:new Set()}; S.visited.add(dest);
+  if (months>=2){ S.hunger=clamp(4+ri(0,2),0,9); S.hp=clamp(S.hp-(chance(.4)?1:0),1,10); }
+  if (S.month>=END_MONTH) return ending();
+  const how = opt.how || `${months} months pass. You drift — a few days stooking wheat here, a week in a jungle there, always hungry, always moving. Nothing lasts.`;
+  render({kind:'story', phase:'Arrival', title:LOCS[dest].name, sub:dateStr(S.month),
+    text:`<p>${how}</p><p>${LOCS[dest].intro}</p>${notes.map(n=>`<p><b>${n}</b></p>`).join('')}`,
+    choices:[{label:'Continue', action:playPhase}], hud:true});
+}
+
+/* ---------- GAME OVER & ENDING ---------- */
+const KIND = {DEAD:'YOU DIED', JAILED:'JAILED', INJURED:'BADLY INJURED', ILL:'STRICKEN ILL', DEPORTED:'DEPORTED'};
+function summary(){
+  const b = Object.entries(S.bonds).filter(x=>x[1]).map(x=>x[0]);
+  return `<p class="small">You lasted until <b>${dateStr(S.month)}</b> — ${S.days} days on the road, ${S.choices} choices, ${S.visited.size} place${S.visited.size>1?'s':''} visited. Community: ${b.length?b.join(', '):'none'}.</p>`;
+}
+function gameOver(death){
+  const isNew = addCodex(death.title, death.fact);
+  const tail = death.k==='DEAD' ? '' : `<p><i>Your journey ends here. With no money, no doctor, and no lawyer, there is no coming back from this in 193${Math.min(9,yearOf(S)-1930)}.</i></p>`;
+  render({kind:'death', title:KIND[death.k], sub:death.title, text:`<p>${death.text}</p>${tail}${summary()}`,
+    fact:death.fact + (isNew?`<br><br><b>New history record unlocked.</b>`:''),
+    choices:[{label:'Try again', action:titleScreen}], hud:false});
+}
+function ending(){
+  const n = Object.values(S.bonds).filter(Boolean).length;
+  const key = n===3 ? 'all3' : (n>0 ? 'some' : 'none');
+  addCodex(ENDINGS[key][0], ENDINGS[key][1]);
+  const open = `<p><b>September 10, 1939.</b> Canada declares war on Germany. Recruiting offices open in every city, offering soldiers $1.30 a day, three meals, boots, and a uniform. Thousands of men who couldn't find a job for ten years line up to enlist.</p>`;
+  const body = {
+    all3:`<p>You have work. You have a friend you'd trust with your life. You have family. Against all odds, you made it through the Dirty Thirties with a place to belong.</p><p>Look back at how many times you nearly died, and how much depended on luck. Most Canadians who lived through this decade did not get your ending.</p>`,
+    some:`<p>You made it through the decade, and you didn't do it completely alone. But you never found everything you were looking for: the work, the friendship, and the family that make a life.</p><p>It took a world war — not any government program — to finally end the Depression.</p>`,
+    none:`<p>You survived the decade. Somehow. But you are alone: no steady work, no friends who stuck, no family to go home to. Like thousands of young men, you spent your twenties hungry and moving.</p><p>The recruiting sergeant asks for your next of kin. You leave the line blank.</p>`
+  }[key];
+  render({kind:'story', phase:'The End', title:ENDINGS[key][0].replace('Ending: ',''), sub:'September 1939',
+    text:open+body+summary()+`<div class="fact"><div class="type">THINK ABOUT IT</div>1. Which of your choices were really choices, and which came down to luck?<br>2. Why did governments treat poor, jobless people like criminals?<br>3. How involved should the government be in the economy during a depression?</div>`,
+    choices:[{label:'Play again', action:titleScreen}], hud:true});
+}
+
+/* ---------- TITLE & RECORDS ---------- */
+function titleScreen(){
+  S = null;
+  const n = Object.keys(CODEX).length, total = allRecords();
+  render({kind:'title', html:`
+    <div class="phase">Canada · 1931–1939</div>
+    <h1 class="type">Riding the Rods</h1>
+    <div class="sub">Surviving the Dirty Thirties</div>
+    <p>The stock market has crashed. Wheat prices have collapsed. The Prairies are blowing away. By 1933, more than one in four Canadian workers will have no job.</p>
+    <p>You are a single man with almost nothing. Each day, find <b>food</b>, look for <b>work or community</b>, and find <b>shelter</b>. Hop freight trains to try your luck somewhere new. Survive until September 1939 — and try to find <b>work, a friend, and family</b>.</p>
+    <p><b>Warning:</b> one bad choice can end everything. When it does, you start over.</p>
+    <h2 class="type" style="font-size:20px;margin-top:18px">Choose who you are</h2>`,
+    choices:[
+      ...Object.entries(BGS).map(([k,b])=>({label:`<b>${b.name}</b> — <span class="small">${b.blurb}</span>`, action:()=>newRun(k)})),
+      {label:`History records collected: <b>${n} / ${total}</b> — view them`, action:showCodex}
+    ]});
+}
+function showCodex(){
+  const entries = Object.entries(CODEX).sort();
+  const total = allRecords();
+  const html = `<div class="phase">History Records</div><h2 class="type">What You've Learned</h2>
+    <p class="small">Every death, discovery, and ending unlocks a record from the textbook chapter. Collected: ${entries.length} / ${total}.</p>
+    ${entries.length?entries.map(([t,x])=>`<div class="codex-item"><b>${t}</b><br>${x}</div>`).join(''):'<p class="locked">Nothing yet. Go and live — or die trying.</p>'}`;
+  render({kind:'title', html, choices:[{label:'Back', action:titleScreen},
+    {label:'Erase all records', action:()=>{ if(confirm('Erase all collected history records?')){CODEX={};try{localStorage.removeItem('rods_codex');}catch(e){} showCodex();} }}]});
+}
+
+/* ====================================================================
+   RENDERING
+   ==================================================================== */
+function bar(v,cls){ let h=`<div class="bar ${cls}">`; for(let i=0;i<10;i++) h+=`<i class="${i<v?'on':''}"></i>`; return h+'</div>'; }
+function hudHTML(){
+  return `<div class="card hud type">
+    <div><b>DATE</b>${dateStr(S.month)}</div>
+    <div class="wide"><b>LOCATION</b>${LOCS[S.loc].name}</div>
+    <div><b>MONEY</b>${money(S.money)}</div>
+    <div><b>HUNGER</b>${bar(S.hunger,'hunger')}</div>
+    <div><b>HEALTH</b>${bar(S.hp,'health')}</div>
+    <div class="wide"><b>COMMUNITY</b><div class="bonds">
+      ${['work','friend','family'].map(k=>`<span class="bond ${S.bonds[k]?'on':''}">${S.bonds[k]?'✓':'○'} ${k.toUpperCase()}</span>`).join('')}</div></div>
+  </div>`;
+}
+function mapHTML(){
+  const y=48; let s=`<div class="card mapcard"><svg viewBox="0 0 770 112" font-family="Special Elite, Courier New, monospace" font-size="12">`;
+  // mountains
+  for (let x=215;x<=290;x+=15) s+=`<polygon points="${x},${y+2} ${x+12},${y-24} ${x+24},${y+2}" fill="#c9b48d" stroke="#8a7656"/>`;
+  s+=`<text x="232" y="16" fill="#8a7656" font-size="10">ROCKIES</text>`;
+  s+=`<line x1="55" y1="${y}" x2="715" y2="${y}" stroke="#2a2018" stroke-width="3"/>`;
+  s+=`<line x1="55" y1="${y}" x2="715" y2="${y}" stroke="#efe4cc" stroke-width="1.5" stroke-dasharray="4 6"/>`;
+  s+=`<line x1="175" y1="${y}" x2="175" y2="92" stroke="#6b5a45" stroke-dasharray="3 3"/>`;
+  const famLoc = FAMILY[S.bg].loc;
+  const nodes = [...LINE.map(k=>[k,LOCS[k].x,y]),['camp',175,92]];
+  nodes.forEach(([k,x,yy])=>{
+    const here=S.loc===k, been=S.visited.has(k);
+    s+=`<circle cx="${x}" cy="${yy}" r="${here?9:6}" fill="${here?'#8c3a1c':(been?'#2a2018':'#efe4cc')}" stroke="#2a2018" stroke-width="2"/>`;
+    if (here) s+=`<circle cx="${x}" cy="${yy}" r="14" fill="none" stroke="#8c3a1c" stroke-width="1.5"><animate attributeName="r" values="10;17;10" dur="2s" repeatCount="indefinite"/></circle>`;
+    const ly = k==='camp' ? yy+4 : yy+26;
+    const lx = k==='camp' ? x+14 : x;
+    s+=`<text x="${lx}" y="${ly}" text-anchor="${k==='camp'?'start':'middle'}" fill="#2a2018">${LOCS[k].short}${k===famLoc?' ⌂':''}</text>`;
+  });
+  return s+`</svg></div>`;
+}
+function para(t){ return !t ? '' : (t.includes('<p') || t.includes('<div') ? t : `<p>${t}</p>`); }
+
+function render(sc){
+  const app = document.getElementById('app');
+  let h = '';
+  if (sc.hud && S) h += hudHTML() + mapHTML();
+  h += `<div class="card scene ${sc.kind}">`;
+  if (sc.html) h += sc.html;
+  else {
+    if (sc.phase) h += `<div class="phase type">${sc.phase}</div>`;
+    if (sc.kind==='death') h += `<h1 class="type">${sc.title}</h1>`;
+    else if (sc.title) h += `<h2 class="type">${sc.title}</h2>`;
+    if (sc.sub) h += `<div class="sub type">${sc.sub}</div>`;
+    h += `<div class="text">${para(sc.text)}</div>`;
+    if (sc.deltas && sc.deltas.length) h += `<div class="deltas">${sc.deltas.map(x=>`<span class="chip ${x.big?'big':''} ${x.bad?'bad':''}">${x.t}</span>`).join('')}</div>`;
+    if (sc.fact) h += `<div class="fact"><div class="type">HISTORICAL RECORD</div>${sc.fact}</div>`;
+  }
+  h += `<div class="choices"></div></div>`;
+  app.innerHTML = h;
+  const box = app.querySelector('.choices');
+  sc.choices.forEach((c,i)=>{
+    const b = document.createElement('button');
+    b.className = 'choice';
+    b.innerHTML = `<span class="num">${i+1}</span><span>${c.label}</span>${c.note?`<small>${c.note}</small>`:''}`;
+    if (c.disabled) b.disabled = true;
+    b.onclick = () => { if(!b.disabled){ box.querySelectorAll('button').forEach(x=>x.disabled=true); c.action(); } };
+    box.appendChild(b);
+  });
+  window.scrollTo(0,0);
+}
+document.addEventListener('keydown', e=>{
+  const n = parseInt(e.key,10); if (!n) return;
+  const btns = document.querySelectorAll('button.choice'); if (btns[n-1] && !btns[n-1].disabled) btns[n-1].click();
+});
+
+titleScreen();
+</script>
+</body>
+</html>
